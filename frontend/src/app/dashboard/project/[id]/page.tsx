@@ -10,6 +10,7 @@ function ProjectDetailContent() {
   const projectId = params.id as string;
 
   const [tasks, setTasks] = useState<any[]>([]);
+  const [analytics, setAnalytics] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   
   const [isAdding, setIsAdding] = useState(false);
@@ -19,14 +20,20 @@ function ProjectDetailContent() {
 
   useEffect(() => {
     if (!localStorage.getItem('token')) { router.push('/'); return; }
-    fetchTasks();
+    fetchTasksAndAnalytics();
   }, [projectId, router]);
 
-  const fetchTasks = async () => {
+  const fetchTasksAndAnalytics = async () => {
     try {
       setLoading(true);
-      const data = await api.get(`/tasks/project/${projectId}`);
-      if (Array.isArray(data)) setTasks(data);
+      const taskData = await api.get(`/tasks/project/${projectId}`);
+      if (Array.isArray(taskData)) setTasks(taskData);
+
+      // Fetch from Python service via Node.js
+      const analyticsData = await api.get(`/analytics/project/${projectId}`);
+      if (!analyticsData.error) {
+        setAnalytics(analyticsData);
+      }
     } catch (error) {
       console.error(error);
     } finally {
@@ -50,16 +57,14 @@ function ProjectDetailContent() {
       setNewTaskTitle('');
       setNewTaskDesc('');
       setIsAdding(false);
-      fetchTasks();
+      fetchTasksAndAnalytics(); // Refresh board and analytics
     }
   };
 
   const moveTask = async (taskId: string, newStatus: string) => {
-    // Optimistic UI update (instantly change UI)
     setTasks(tasks.map(t => t.id === taskId ? { ...t, status: newStatus } : t));
-    
-    // Update in database
     await api.patch(`/tasks/${taskId}/status`, { status: newStatus });
+    fetchTasksAndAnalytics(); // Refresh analytics
   };
 
   const columns = [
@@ -87,6 +92,22 @@ function ProjectDetailContent() {
       </nav>
 
       <main className="p-6 flex-1 overflow-x-auto">
+        
+        {/* ANALYTICS PANEL */}
+        {analytics && (
+          <div className="bg-white p-4 mb-6 rounded-lg shadow-sm border border-gray-200 flex justify-between items-center">
+            <h3 className="font-bold text-gray-700">Project Health (from Python Service)</h3>
+            <div className="flex gap-6 text-sm">
+              <span className="text-gray-500">Total Tasks: <strong className="text-black">{analytics.total_tasks}</strong></span>
+              <span className="text-green-600">Completed: <strong>{analytics.completed_tasks}</strong></span>
+              <span className="text-orange-500">Pending: <strong>{analytics.pending_tasks}</strong></span>
+              <span className={`px-2 py-1 rounded font-bold ${analytics.status === 'healthy' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                {analytics.completion_rate}% Complete
+              </span>
+            </div>
+          </div>
+        )}
+
         {message && (
           <div className={`p-3 mb-6 rounded text-sm ${message.includes('Error') ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
             {message}
@@ -137,7 +158,6 @@ function ProjectDetailContent() {
                       <h4 className="font-semibold text-gray-800">{task.title}</h4>
                       <p className="text-gray-500 text-sm mt-1 mb-3">{task.description}</p>
                       
-                      {/* Dropdown to change status */}
                       <select 
                         className="text-xs border border-gray-300 rounded p-1 w-full bg-gray-50 cursor-pointer"
                         value={task.status}

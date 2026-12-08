@@ -6,6 +6,7 @@ import authRoutes from './auth';
 import projectRoutes from './projects';
 import taskRoutes from './tasks';
 import memberRoutes from './members';
+import analyticsRoutes from './analyticsRoute';
 
 dotenv.config();
 
@@ -34,6 +35,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/projects', projectRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api/members', memberRoutes);
+app.use('/api/analytics', analyticsRoutes);
 
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => {
