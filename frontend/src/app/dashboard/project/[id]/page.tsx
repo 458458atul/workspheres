@@ -4,7 +4,6 @@ import { useEffect, useState, Suspense } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 
-// 1. Actual Component jo data fetch karega
 function ProjectDetailContent() {
   const params = useParams();
   const router = useRouter();
@@ -55,28 +54,39 @@ function ProjectDetailContent() {
     }
   };
 
+  const moveTask = async (taskId: string, newStatus: string) => {
+    // Optimistic UI update (instantly change UI)
+    setTasks(tasks.map(t => t.id === taskId ? { ...t, status: newStatus } : t));
+    
+    // Update in database
+    await api.patch(`/tasks/${taskId}/status`, { status: newStatus });
+  };
+
+  const columns = [
+    { id: 'todo', title: 'To Do', color: 'bg-gray-100' },
+    { id: 'in_progress', title: 'In Progress', color: 'bg-blue-50' },
+    { id: 'review', title: 'Review', color: 'bg-yellow-50' },
+    { id: 'done', title: 'Done', color: 'bg-green-50' },
+  ];
+
   return (
-    <div className="min-h-screen bg-gray-50 text-black">
-      <nav className="bg-white shadow-sm px-6 py-4 flex justify-between items-center">
+    <div className="min-h-screen bg-gray-50 text-black flex flex-col">
+      <nav className="bg-white shadow-sm px-6 py-4 flex justify-between items-center shrink-0">
         <div className="flex items-center gap-4">
           <button onClick={() => router.push('/dashboard')} className="text-blue-600 hover:underline">
             &larr; Back to Dashboard
           </button>
-          <h1 className="text-xl font-bold text-gray-800">Project Tasks</h1>
+          <h1 className="text-xl font-bold text-gray-800">Project Board</h1>
         </div>
+        <button 
+          onClick={() => setIsAdding(!isAdding)}
+          className="bg-blue-600 text-white px-5 py-2 rounded hover:bg-blue-700 font-medium"
+        >
+          {isAdding ? 'Cancel' : '+ New Task'}
+        </button>
       </nav>
 
-      <main className="p-8 max-w-5xl mx-auto">
-        <div className="flex justify-between items-center mb-8">
-          <h2 className="text-2xl font-bold text-gray-800">Tasks</h2>
-          <button 
-            onClick={() => setIsAdding(!isAdding)}
-            className="bg-blue-600 text-white px-5 py-2 rounded hover:bg-blue-700 font-medium"
-          >
-            {isAdding ? 'Cancel' : '+ New Task'}
-          </button>
-        </div>
-
+      <main className="p-6 flex-1 overflow-x-auto">
         {message && (
           <div className={`p-3 mb-6 rounded text-sm ${message.includes('Error') ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
             {message}
@@ -84,7 +94,7 @@ function ProjectDetailContent() {
         )}
 
         {isAdding && (
-          <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200 mb-8">
+          <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200 mb-6 max-w-2xl mx-auto">
             <h3 className="text-lg font-semibold mb-4">Create New Task</h3>
             <form onSubmit={handleCreateTask} className="space-y-4">
               <input
@@ -109,24 +119,37 @@ function ProjectDetailContent() {
         )}
 
         {loading ? (
-          <p>Loading tasks...</p>
-        ) : tasks.length === 0 ? (
-          <div className="text-center py-12 bg-white rounded-lg border border-gray-200">
-            <h3 className="text-lg font-medium text-gray-600">No tasks yet</h3>
-            <p className="text-gray-400 mt-2">Click "+ New Task" to get started.</p>
-          </div>
+          <p className="text-center mt-10">Loading board...</p>
         ) : (
-          <div className="space-y-3">
-            {tasks.map((task) => (
-              <div key={task.id} className="bg-white p-4 rounded-lg shadow-sm border border-gray-100 flex justify-between items-center">
-                <div>
-                  <h3 className="font-bold text-gray-800">{task.title}</h3>
-                  <p className="text-gray-500 text-sm">{task.description}</p>
-                </div>
-                <div>
-                  <span className="text-xs font-semibold bg-blue-100 text-blue-700 px-3 py-1 rounded-full">
-                    {task.status}
+          <div className="flex gap-6 items-start h-full">
+            {columns.map(col => (
+              <div key={col.id} className={`w-80 shrink-0 rounded-lg p-4 ${col.color}`}>
+                <h3 className="font-bold text-gray-700 mb-4 flex justify-between items-center">
+                  {col.title}
+                  <span className="bg-white text-xs px-2 py-1 rounded shadow-sm">
+                    {tasks.filter(t => t.status === col.id).length}
                   </span>
+                </h3>
+                
+                <div className="space-y-3 min-h-[200px]">
+                  {tasks.filter(t => t.status === col.id).map(task => (
+                    <div key={task.id} className="bg-white p-4 rounded shadow-sm border border-gray-200">
+                      <h4 className="font-semibold text-gray-800">{task.title}</h4>
+                      <p className="text-gray-500 text-sm mt-1 mb-3">{task.description}</p>
+                      
+                      {/* Dropdown to change status */}
+                      <select 
+                        className="text-xs border border-gray-300 rounded p-1 w-full bg-gray-50 cursor-pointer"
+                        value={task.status}
+                        onChange={(e) => moveTask(task.id, e.target.value)}
+                      >
+                        <option value="todo">To Do</option>
+                        <option value="in_progress">In Progress</option>
+                        <option value="review">Review</option>
+                        <option value="done">Done</option>
+                      </select>
+                    </div>
+                  ))}
                 </div>
               </div>
             ))}
@@ -137,7 +160,6 @@ function ProjectDetailContent() {
   );
 }
 
-// 2. Main Page component jo Suspense wrap karega (Next.js 16 requirement)
 export default function ProjectDetail() {
   return (
     <Suspense fallback={<div className="p-8 text-center">Loading project details...</div>}>

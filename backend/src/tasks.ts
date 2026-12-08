@@ -68,4 +68,61 @@ router.post('/project/:projectId', authenticateToken, async (req: any, res: Resp
   }
 });
 
+
+// UPDATE TASK STATUS
+router.patch('/:taskId/status', authenticateToken, async (req: any, res: Response): Promise<void> => {
+  try {
+    const { taskId } = req.params;
+    const { status } = req.body;
+    
+    // Validate status
+    if (!['todo', 'in_progress', 'review', 'done'].includes(status)) {
+      res.status(400).json({ error: 'Invalid status' });
+      return;
+    }
+
+    const result = await pool.query(
+      'UPDATE project_tasks SET status = $1, updated_at = NOW() WHERE id = $2 RETURNING *',
+      [status, taskId]
+    );
+
+    if (result.rows.length === 0) {
+      res.status(404).json({ error: 'Task not found' });
+      return;
+    }
+
+    res.json(result.rows[0]);
+  } catch (error: any) {
+    res.status(500).json({ error: 'Internal server error', details: error.message });
+  }
+});
+
+
+// UPDATE TASK STATUS
+router.patch('/:taskId/status', authenticateToken, async (req: any, res: Response): Promise<void> => {
+  try {
+    const { taskId } = req.params;
+    const { status } = req.body;
+    
+    if (!['todo', 'in_progress', 'review', 'done'].includes(status)) {
+      res.status(400).json({ error: 'Invalid status' });
+      return;
+    }
+
+    const result = await pool.query(
+      'UPDATE project_tasks SET status = $1, updated_at = NOW() WHERE id = $2 RETURNING *',
+      [status, taskId]
+    );
+
+    if (result.rows.length === 0) {
+      res.status(404).json({ error: 'Task not found' });
+      return;
+    }
+
+    res.json(result.rows[0]);
+  } catch (error: any) {
+    res.status(500).json({ error: 'Internal server error', details: error.message });
+  }
+});
+
 export default router;
