@@ -70,6 +70,15 @@ export default function Dashboard() {
         <h1 className="text-xl font-bold text-blue-600">WorkSphere</h1>
         <div className="flex items-center gap-4">
           <span className="text-sm font-medium">Logged In User</span>
+          
+          {/* TEAM BUTTON YAHAN HAI */}
+          <button 
+            onClick={() => router.push('/dashboard/team')}
+            className="bg-gray-100 text-gray-700 px-4 py-1.5 rounded text-sm hover:bg-gray-200 font-medium"
+          >
+            Team
+          </button>
+
           <button 
             onClick={handleLogout}
             className="bg-red-500 text-white px-4 py-1.5 rounded text-sm hover:bg-red-600"

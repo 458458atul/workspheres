@@ -5,6 +5,7 @@ import { Pool } from 'pg';
 import authRoutes from './auth';
 import projectRoutes from './projects';
 import taskRoutes from './tasks';
+import memberRoutes from './members';
 
 dotenv.config();
 
@@ -32,6 +33,7 @@ app.get('/api/health', async (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/projects', projectRoutes);
 app.use('/api/tasks', taskRoutes);
+app.use('/api/members', memberRoutes);
 
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => {
