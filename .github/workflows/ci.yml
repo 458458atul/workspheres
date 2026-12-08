@@ -1,0 +1,96 @@
+name: WorkSphere CI Pipeline
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  # JOB 1: Backend Tests & Build
+  backend-ci:
+    name: Backend (Node.js)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: worksphere
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: worksphere
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+        cache: 'npm'
+        cache-dependency-path: './backend/package-lock.json'
+
+    - name: Install Backend Dependencies
+      working-directory: ./backend
+      run: npm ci
+
+    - name: Run Backend Tests
+      working-directory: ./backend
+      env:
+        DATABASE_URL: postgresql://worksphere:password@localhost:5432/worksphere
+        JWT_ACCESS_SECRET: test-secret
+        JWT_REFRESH_SECRET: test-refresh
+      run: npm test
+
+  # JOB 2: Frontend Build Check
+  frontend-ci:
+    name: Frontend (Next.js)
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+        cache: 'npm'
+        cache-dependency-path: './frontend/package-lock.json'
+
+    - name: Install Frontend Dependencies
+      working-directory: ./frontend
+      run: npm ci
+
+    - name: Build Frontend
+      working-directory: ./frontend
+      run: npm run build
+
+  # JOB 3: Python Analytics Check
+  analytics-ci:
+    name: Analytics (Python)
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Setup Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+
+    - name: Install dependencies
+      working-directory: ./analytics
+      run: |
+        python -m pip install --upgrade pip
+        pip install fastapi uvicorn pydantic pytest httpx
+
+    - name: Run basic syntax check
+      working-directory: ./analytics
+      run: python -c "import main; print('Python code is valid')"
