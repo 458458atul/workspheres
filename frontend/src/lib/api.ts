@@ -33,5 +33,14 @@ export const api = {
       body: JSON.stringify(data),
     });
     return res.json();
+  },
+
+  put: async (endpoint: string, data: any) => {
+    const res = await fetch(`${API_URL}${endpoint}`, {
+      method: 'PUT',
+      headers: getHeaders(),
+      body: JSON.stringify(data),
+    });
+    return res.json();
   }
 };

@@ -13,10 +13,18 @@ function ProjectDetailContent() {
   const [analytics, setAnalytics] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   
+  // Add Task state
   const [isAdding, setIsAdding] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskDesc, setNewTaskDesc] = useState('');
+  
+  // Edit Task state (For Conflict)
+  const [editingTask, setEditingTask] = useState<any>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editDesc, setEditDesc] = useState('');
+
   const [message, setMessage] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
   // AI Chat State
   const [chatMessage, setChatMessage] = useState('');
@@ -35,9 +43,7 @@ function ProjectDetailContent() {
       if (Array.isArray(taskData)) setTasks(taskData);
 
       const analyticsData = await api.get(`/analytics/project/${projectId}`);
-      if (!analyticsData.error) {
-        setAnalytics(analyticsData);
-      }
+      if (!analyticsData.error) setAnalytics(analyticsData);
     } catch (error) {
       console.error(error);
     } finally {
@@ -47,16 +53,16 @@ function ProjectDetailContent() {
 
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
-    setMessage('Creating...');
+    setMessage('');
+    setErrorMsg('');
     
     const res = await api.post(`/tasks/project/${projectId}`, {
       title: newTaskTitle,
       description: newTaskDesc
     });
 
-    if (res.error) {
-      setMessage(`Error: ${res.error}`);
-    } else {
+    if (res.error) setErrorMsg(res.error);
+    else {
       setMessage('Task created successfully!');
       setNewTaskTitle('');
       setNewTaskDesc('');
@@ -65,10 +71,45 @@ function ProjectDetailContent() {
     }
   };
 
+  const handleUpdateTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMessage('');
+    setErrorMsg('');
+
+    const res = await api.put(`/tasks/${editingTask.id}`, {
+      title: editTitle,
+      description: editDesc,
+      version: editingTask.version // Send current version to check
+    });
+
+    if (res.error) {
+      setErrorMsg(res.error);
+      if (res.error.includes('Conflict')) {
+        // Conflict hua, user ko refresh karne bolna
+        setTimeout(() => {
+          setEditingTask(null);
+          fetchTasksAndAnalytics();
+        }, 3000);
+      }
+    } else {
+      setMessage('Task updated successfully!');
+      setEditingTask(null);
+      fetchTasksAndAnalytics();
+    }
+  };
+
   const moveTask = async (taskId: string, newStatus: string) => {
     setTasks(tasks.map(t => t.id === taskId ? { ...t, status: newStatus } : t));
     await api.patch(`/tasks/${taskId}/status`, { status: newStatus });
     fetchTasksAndAnalytics();
+  };
+
+  const openEditModal = (task: any) => {
+    setEditingTask(task);
+    setEditTitle(task.title);
+    setEditDesc(task.description);
+    setErrorMsg('');
+    setMessage('');
   };
 
   const handleSendMessage = async (e: React.FormEvent) => {
@@ -82,11 +123,9 @@ function ProjectDetailContent() {
 
     const res = await api.post('/ai/chat', { message: userMsg, projectId });
     
-    if (res.reply) {
-      setChatHistory(prev => [...prev, { role: 'ai', text: res.reply }]);
-    } else {
-      setChatHistory(prev => [...prev, { role: 'ai', text: 'Error: Could not get response from AI.' }]);
-    }
+    if (res.reply) setChatHistory(prev => [...prev, { role: 'ai', text: res.reply }]);
+    else setChatHistory(prev => [...prev, { role: 'ai', text: 'Error: Could not get response from AI.' }]);
+    
     setIsChatLoading(false);
   };
 
@@ -107,7 +146,7 @@ function ProjectDetailContent() {
           <h1 className="text-xl font-bold text-gray-800">Project Board</h1>
         </div>
         <button 
-          onClick={() => setIsAdding(!isAdding)}
+          onClick={() => { setIsAdding(!isAdding); setEditingTask(null); }}
           className="bg-blue-600 text-white px-5 py-2 rounded hover:bg-blue-700 font-medium"
         >
           {isAdding ? 'Cancel' : '+ New Task'}
@@ -115,7 +154,6 @@ function ProjectDetailContent() {
       </nav>
 
       <div className="flex flex-1 overflow-hidden">
-        {/* MAIN BOARD AREA */}
         <main className="flex-1 p-6 overflow-x-auto">
           {analytics && (
             <div className="bg-white p-4 mb-6 rounded-lg shadow-sm border border-gray-200 flex justify-between items-center">
@@ -131,12 +169,13 @@ function ProjectDetailContent() {
             </div>
           )}
 
-          {message && (
-            <div className={`p-3 mb-6 rounded text-sm ${message.includes('Error') ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
-              {message}
+          {(message || errorMsg) && (
+            <div className={`p-3 mb-6 rounded text-sm ${errorMsg ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
+              {errorMsg || message}
             </div>
           )}
 
+          {/* ADD TASK FORM */}
           {isAdding && (
             <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200 mb-6 max-w-2xl">
               <h3 className="text-lg font-semibold mb-4">Create New Task</h3>
@@ -162,6 +201,37 @@ function ProjectDetailContent() {
             </div>
           )}
 
+          {/* EDIT TASK FORM (CONFLICT TESTING) */}
+          {editingTask && (
+            <div className="bg-white p-6 rounded-lg shadow-sm border border-blue-300 mb-6 max-w-2xl">
+              <h3 className="text-lg font-semibold mb-4">Edit Task (Version: {editingTask.version})</h3>
+              <form onSubmit={handleUpdateTask} className="space-y-4">
+                <input
+                  type="text"
+                  placeholder="Task Title"
+                  className="w-full border p-2 rounded"
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  required
+                />
+                <textarea
+                  placeholder="Task Description"
+                  className="w-full border p-2 rounded"
+                  value={editDesc}
+                  onChange={(e) => setEditDesc(e.target.value)}
+                />
+                <div className="flex gap-4">
+                  <button type="submit" className="bg-green-600 text-white px-6 py-2 rounded hover:bg-green-700">
+                    Save Changes
+                  </button>
+                  <button type="button" onClick={() => setEditingTask(null)} className="bg-gray-200 text-gray-800 px-6 py-2 rounded hover:bg-gray-300">
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
           {loading ? (
             <p className="text-center mt-10">Loading board...</p>
           ) : (
@@ -177,20 +247,29 @@ function ProjectDetailContent() {
                   
                   <div className="space-y-3 min-h-[200px]">
                     {tasks.filter(t => t.status === col.id).map(task => (
-                      <div key={task.id} className="bg-white p-4 rounded shadow-sm border border-gray-200">
+                      <div key={task.id} className="bg-white p-4 rounded shadow-sm border border-gray-200 group">
                         <h4 className="font-semibold text-gray-800">{task.title}</h4>
                         <p className="text-gray-500 text-sm mt-1 mb-3">{task.description}</p>
+                        <p className="text-xs text-gray-400 mb-2">Version: {task.version}</p>
                         
-                        <select 
-                          className="text-xs border border-gray-300 rounded p-1 w-full bg-gray-50 cursor-pointer"
-                          value={task.status}
-                          onChange={(e) => moveTask(task.id, e.target.value)}
-                        >
-                          <option value="todo">To Do</option>
-                          <option value="in_progress">In Progress</option>
-                          <option value="review">Review</option>
-                          <option value="done">Done</option>
-                        </select>
+                        <div className="flex justify-between items-center gap-2">
+                          <select 
+                            className="text-xs border border-gray-300 rounded p-1 flex-1 bg-gray-50 cursor-pointer"
+                            value={task.status}
+                            onChange={(e) => moveTask(task.id, e.target.value)}
+                          >
+                            <option value="todo">To Do</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="review">Review</option>
+                            <option value="done">Done</option>
+                          </select>
+                          <button 
+                            onClick={() => openEditModal(task)}
+                            className="text-xs text-blue-600 hover:underline font-medium"
+                          >
+                            Edit
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
