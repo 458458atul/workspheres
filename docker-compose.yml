@@ -21,6 +21,46 @@ services:
       - redisdata:/data
     restart: unless-stopped
 
+  backend:
+    build: ./backend
+    container_name: worksphere_backend
+    ports:
+      - "4000:4000"
+    environment:
+      - DATABASE_URL=postgresql://worksphere:password@postgres:5432/worksphere
+      - REDIS_URL=redis://redis:6379
+      - JWT_ACCESS_SECRET=change-me-access
+      - JWT_REFRESH_SECRET=change-me-refresh
+      - GROQ_API_KEY=${GROQ_API_KEY}
+    depends_on:
+      - postgres
+      - redis
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    container_name: worksphere_frontend
+    ports:
+      - "3099:3000"
+    environment:
+      - NEXT_PUBLIC_API_BASE_URL=http://localhost:4000/api/v1
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    restart: unless-stopped
+
+  analytics:
+    build: ./analytics
+    container_name: worksphere_analytics
+    ports:
+      - "8005:8000"
+    restart: unless-stopped
+
 volumes:
   pgdata:
   redisdata:
