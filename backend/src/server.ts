@@ -8,12 +8,26 @@ import taskRoutes from './tasks';
 import memberRoutes from './members';
 import analyticsRoutes from './analyticsRoute';
 import aiRoutes from './aiRoute';
+import swaggerUi from 'swagger-ui-express';
+import swaggerJsdoc from 'swagger-jsdoc';
 
 dotenv.config();
 
 const app = express();
 app.use(cors());
 app.use(express.json());
+
+
+const swaggerOptions = {
+  definition: {
+    openapi: '3.0.0',
+    info: { title: 'WorkSphere API', version: '1.0.0', description: 'Node.js Backend API' },
+    servers: [{ url: 'http://localhost:4000' }],
+  },
+  apis: ['./src/*.ts'], // Path to the API routes
+};
+const swaggerDocs = swaggerJsdoc(swaggerOptions);
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocs));
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
