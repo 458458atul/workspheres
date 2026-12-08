@@ -1,0 +1,71 @@
+import { Router, Request, Response } from 'express';
+import { Pool } from 'pg';
+import { z } from 'zod';
+import jwt from 'jsonwebtoken';
+
+const router = Router();
+const pool = new Pool({ 
+  connectionString: 'postgresql://worksphere:password@localhost:15432/worksphere' 
+});
+
+const authenticateToken = (req: any, res: Response, next: any) => {
+  const authHeader = req.headers['authorization'];
+  const token = authHeader && authHeader.split(' ')[1];
+  if (!token) { res.status(401).json({ error: 'Access denied' }); return; }
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_ACCESS_SECRET || 'secret');
+    req.user = decoded;
+    next();
+  } catch (err) {
+    res.status(403).json({ error: 'Invalid token' });
+  }
+};
+
+const taskSchema = z.object({
+  title: z.string().min(2),
+  description: z.string().optional(),
+  status: z.enum(['todo', 'in_progress', 'review', 'done']).optional()
+});
+
+// GET TASKS for a specific project
+router.get('/project/:projectId', authenticateToken, async (req: any, res: Response): Promise<void> => {
+  try {
+    const { projectId } = req.params;
+    const result = await pool.query(
+      'SELECT * FROM project_tasks WHERE project_id = $1 ORDER BY created_at DESC',
+      [projectId]
+    );
+    res.json(result.rows);
+  } catch (error: any) {
+    res.status(500).json({ error: 'Internal server error', details: error.message });
+  }
+});
+
+// CREATE TASK in a project
+router.post('/project/:projectId', authenticateToken, async (req: any, res: Response): Promise<void> => {
+  try {
+    const { projectId } = req.params;
+    const validatedData = taskSchema.parse(req.body);
+    const userId = req.user.userId;
+    const status = validatedData.status || 'todo';
+
+    // DEBUG: print exactly what is going into database
+    console.log("Creating task with:", { projectId, title: validatedData.title, userId, status });
+
+    const result = await pool.query(
+      'INSERT INTO project_tasks (project_id, title, description, status, assigned_to) VALUES ($1, $2, $3, $4, $5) RETURNING *',
+      [projectId, validatedData.title, validatedData.description || '', status, userId]
+    );
+
+    res.status(201).json(result.rows[0]);
+  } catch (error: any) {
+    console.error("ERROR CREATING TASK:", error);
+    if (error instanceof z.ZodError) {
+      res.status(400).json({ error: 'Validation failed', details: error.errors });
+    } else {
+      res.status(500).json({ error: 'Internal server error', details: error.message });
+    }
+  }
+});
+
+export default router;

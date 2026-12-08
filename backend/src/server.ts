@@ -3,6 +3,8 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import { Pool } from 'pg';
 import authRoutes from './auth';
+import projectRoutes from './projects';
+import taskRoutes from './tasks';
 
 dotenv.config();
 
@@ -28,6 +30,8 @@ app.get('/api/health', async (req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/projects', projectRoutes);
+app.use('/api/tasks', taskRoutes);
 
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => {
